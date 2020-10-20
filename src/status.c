@@ -62,10 +62,10 @@ status_get_diff(struct status *file, const char *buf, size_t bufsize)
 	const char *old_mode = buf +  1;
 	const char *new_mode = buf +  8;
 	const char *old_rev  = buf + 15;
-	const char *new_rev  = buf + 56;
-	const char *status   = buf + 97;
+	const char *new_rev  = buf + 15 + REPO_INFO_SIZEOF_REV;
+	const char *status   = buf + 15 + 2 * REPO_INFO_SIZEOF_REV;
 
-	if (bufsize < 98 ||
+	if (bufsize < 15 + 2 * REPO_INFO_SIZEOF_REV + 1 ||
 	    old_mode[-1] != ':' ||
 	    new_mode[-1] != ' ' ||
 	    old_rev[-1]  != ' ' ||
@@ -113,7 +113,7 @@ status_run(struct view *view, const char *argv[], char status, enum line_type ty
 		if (status) {
 			file->status = status;
 			if (status == 'A')
-				string_copy(file->old.rev, NULL_ID);
+				string_copy_rev(file->old.rev, NULL_ID);
 
 		} else {
 			if (!status_get_diff(&parsed, buf.data, buf.size))
