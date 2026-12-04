@@ -622,6 +622,11 @@ bind generic S :source ~/.tigrc
 
 # UTF8-encoded characters can be used as key values.
 bind generic ø @sh -c "printf '%s' %(commit) | pbcopy"
+
+# Delegate the current commit to a local coding agent (AtomCode). The
+# agent runs headless (`-p`) so tig is not blocked by an interactive
+# prompt, and the report lands in a file for later reading.
+bind main A @sh -c "git show %(commit) > /tmp/tig-commit.diff && atomcode -p 'Review this commit for correctness, security and reliability problems. Report only actionable issues.' < /tmp/tig-commit.diff > /tmp/tig-review.md; $EDITOR /tmp/tig-review.md"
 --------------------------------------------------------------------------
 
 Or in the Git configuration files:
