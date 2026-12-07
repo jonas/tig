@@ -1,0 +1,31 @@
+#!/bin/sh
+#
+# Test that view-diff from the status view opens the stage view for the
+# selected file.
+
+. libtest.sh
+. libgit.sh
+
+export LINES=10
+
+steps '
+	:5
+	:view-diff
+	:save-display unstaged-file.screen
+'
+
+in_work_dir create_dirty_workdir
+
+test_tig status
+
+assert_equals 'unstaged-file.screen' <<EOF
+ .j | 6 ++----
+ 1 file changed, 2 insertions(+), 4 deletions(-)
+
+diff --git a/.j b/.j
+index e697dfd..9d8ef3d 100644
+--- a/.j
++++ b/.j
+@@ -1,4 +1,4 @@
+[stage] Press '<Enter>' to jump to file diff - line 1 of 23                  34%
+EOF

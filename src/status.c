@@ -764,6 +764,7 @@ status_request(struct view *view, enum request request, struct line *line)
 		 * necessary. */
 		return status_enter(view, line, view_is_displayed(view) ? OPEN_SPLIT : OPEN_DEFAULT);
 
+	case REQ_VIEW_DIFF:
 	case REQ_VIEW_STAGE:
 		return status_enter(view, line, OPEN_DEFAULT);
 
