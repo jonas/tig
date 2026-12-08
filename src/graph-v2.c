@@ -71,6 +71,8 @@ struct graph_v2 {
 	size_t prev_position;
 	size_t expanded;
 	const char *id;
+	int *left;			/* Nearest column to the left with the same id, or -1. */
+	size_t left_size;
 	struct colors colors;
 	bool has_parents;
 	bool is_boundary;
@@ -78,6 +80,13 @@ struct graph_v2 {
 
 DEFINE_ALLOCATOR(realloc_graph_columns, struct graph_column, 32)
 DEFINE_ALLOCATOR(realloc_graph_symbols, struct graph_symbol, 1)
+
+struct intern_header {
+	size_t stamp;
+	int pos;
+};
+
+#define intern_header(str) (((struct intern_header *) (str)) - 1)
 
 static htab_t intern_string_htab;
 
@@ -93,6 +102,12 @@ intern_string_hash(const void *node)
 	return htab_hash_string((const char *) node);
 }
 
+static void
+intern_string_free(void *str)
+{
+	free(intern_header(str));
+}
+
 static const char *intern_string(const char *str)
 {
 	void **result;
@@ -101,11 +116,16 @@ static const char *intern_string(const char *str)
 		return NULL;
 
 	if (!intern_string_htab)
-		intern_string_htab = htab_create_alloc(500, intern_string_hash, intern_string_eq, free, calloc, free);
+		intern_string_htab = htab_create_alloc(500, intern_string_hash, intern_string_eq, intern_string_free, calloc, free);
 
 	result = htab_find_slot(intern_string_htab, str, INSERT);
-	if (!*result)
-		*result = strdup(str);
+	if (!*result) {
+		struct intern_header *header = calloc(1, sizeof(*header) + strlen(str) + 1);
+
+		if (!header)
+			die("Failed to allocate id");
+		*result = strcpy((char *) (header + 1), str);
+	}
 
 	return *result;
 }
@@ -250,6 +270,7 @@ done_graph_rendering(struct graph *graph_ref)
 	free(graph->row.columns);
 	free(graph->next_row.columns);
 	free(graph->parents.columns);
+	free(graph->left);
 }
 
 static void
@@ -532,27 +553,45 @@ continued_down(struct graph_row *row, struct graph_row *next_row, int pos)
 }
 
 static bool
-shift_left(struct graph_row *row, struct graph_row *prev_row, int pos)
+shift_left(struct graph_row *row, struct graph_row *prev_row, int pos, int left)
 {
-	int i;
-
 	if (!graph_column_has_commit(&row->columns[pos]))
 		return false;
 
-	for (i = pos - 1; i >= 0; i--) {
-		if (!graph_column_has_commit(&row->columns[i]))
-			continue;
+	return left >= 0 && !continued_down(prev_row, row, left);
+}
 
-		if (row->columns[i].id != row->columns[pos].id)
-			continue;
+static void
+graph_find_left_columns(struct graph_v2 *graph)
+{
+	static size_t stamp;
+	struct graph_row *row = &graph->row;
+	int pos;
 
-		if (!continued_down(prev_row, row, i))
-			return true;
+	if (graph->left_size < row->size) {
+		int *left = realloc(graph->left, row->size * sizeof(*left));
 
-		break;
+		if (!left)
+			die("Failed to allocate graph columns");
+		graph->left = left;
+		graph->left_size = row->size;
 	}
 
-	return false;
+	stamp++;
+	for (pos = 0; pos < row->size; pos++) {
+		const char *id = row->columns[pos].id;
+		struct intern_header *header;
+
+		graph->left[pos] = -1;
+		if (!id)
+			continue;
+
+		header = intern_header(id);
+		if (header->stamp == stamp)
+			graph->left[pos] = header->pos;
+		header->stamp = stamp;
+		header->pos = pos;
+	}
 }
 
 static bool
@@ -693,6 +732,8 @@ graph_generate_symbols(struct graph_v2 *graph, struct graph_canvas *canvas)
 	int merge = commits > 1;
 	int pos;
 
+	graph_find_left_columns(graph);
+
 	for (pos = 0; pos < row->size; pos++) {
 		struct graph_column *column = &row->columns[pos];
 		struct graph_symbol *symbol = &column->symbol;
@@ -717,8 +758,8 @@ graph_generate_symbols(struct graph_v2 *graph, struct graph_canvas *canvas)
 		symbol->next_right        = continued_right(next_row, pos, 0);
 		symbol->matches_commit    = column->id == graph->id;
 
-		symbol->shift_left        = shift_left(row, prev_row, pos);
-		symbol->continue_shift    = (pos + 1 < row->size) ? shift_left(row, prev_row, pos + 1) : 0;
+		symbol->shift_left        = shift_left(row, prev_row, pos, graph->left[pos]);
+		symbol->continue_shift    = (pos + 1 < row->size) ? shift_left(row, prev_row, pos + 1, graph->left[pos + 1]) : 0;
 		symbol->below_shift       = prev_row->columns[pos].symbol.shift_left;
 
 		symbol->new_column        = new_column(row, prev_row, pos);
