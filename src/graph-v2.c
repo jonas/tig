@@ -44,6 +44,7 @@ struct graph_symbol {
 
 	unsigned int new_column:1;
 	unsigned int empty:1;
+	unsigned int elided:1;
 };
 
 struct graph_column {
@@ -80,6 +81,9 @@ struct graph_v2 {
 
 DEFINE_ALLOCATOR(realloc_graph_columns, struct graph_column, 32)
 DEFINE_ALLOCATOR(realloc_graph_symbols, struct graph_symbol, 1)
+
+/* Rows wider than this are drawn as "~ M" plus a corner, or "~ ~ o". */
+#define GRAPH_MAX_SYMBOLS 8
 
 struct intern_header {
 	size_t stamp;
@@ -734,6 +738,25 @@ graph_generate_symbols(struct graph_v2 *graph, struct graph_canvas *canvas)
 
 	graph_find_left_columns(graph);
 
+	if (row->size > GRAPH_MAX_SYMBOLS) {
+		struct graph_symbol gap = { .elided = 1, .merge = merge };
+		struct graph_symbol commit = {
+			.commit = 1, .merge = merge, .initial = initial,
+			.boundary = next_row->columns[graph->position].symbol.boundary,
+		};
+		struct graph_symbol corner = { .parent_down = 1 };
+
+		/* The layout of the following rows still depends on it. */
+		for (pos = 0; pos < row->size; pos++)
+			row->columns[pos].symbol.shift_left = shift_left(row, prev_row, pos, graph->left[pos]);
+
+		graph_canvas_append_symbol(graph, canvas, &gap);
+		graph_canvas_append_symbol(graph, canvas, merge ? &commit : &gap);
+		graph_canvas_append_symbol(graph, canvas, merge ? &corner : &commit);
+		colors_remove_id(&graph->colors, graph->id);
+		return;
+	}
+
 	for (pos = 0; pos < row->size; pos++) {
 		struct graph_column *column = &row->columns[pos];
 		struct graph_symbol *symbol = &column->symbol;
@@ -1078,6 +1101,9 @@ graph_symbol_multi_branch(const struct graph_symbol *symbol)
 static const char *
 graph_symbol_to_utf8(const struct graph_symbol *symbol)
 {
+	if (symbol->elided)
+		return " ~";
+
 	if (symbol->commit) {
 		if (symbol->boundary)
 			return " ◯";
@@ -1131,6 +1157,12 @@ static const chtype *
 graph_symbol_to_chtype(const struct graph_symbol *symbol)
 {
 	static chtype graphics[2];
+
+	if (symbol->elided) {
+		graphics[0] = ' ';
+		graphics[1] = '~';
+		return graphics;
+	}
 
 	if (symbol->commit) {
 		graphics[0] = ' ';
@@ -1201,6 +1233,9 @@ graph_symbol_to_chtype(const struct graph_symbol *symbol)
 static const char *
 graph_symbol_to_ascii(const struct graph_symbol *symbol)
 {
+	if (symbol->elided)
+		return " ~";
+
 	if (symbol->commit) {
 		if (symbol->boundary)
 			return " o";
