@@ -88,6 +88,7 @@ Depending on your distribution, you may be able to use one of the following comm
 
         $ apt-get install tig (Debian, Ubuntu)
         $ dnf install tig (Fedora)
+        $ zypper install tig (openSUSE)
         $ pacman -S tig (Arch Linux)
         $ apk add tig (Alpine)
 
