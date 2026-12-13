@@ -31,6 +31,7 @@ static void set_terminal_modes(void);
 
 struct view *display[2];
 unsigned int current_view;
+bool current_view_focused_by_user;
 
 static WINDOW *display_win[2];
 static WINDOW *display_title[2];

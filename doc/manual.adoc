@@ -374,7 +374,8 @@ View Manipulation
 	update the child view to display it. If you prefer this key to
 	move the cursor or scroll within the diff view instead,
 	use `bind diff <Up> move-up` or `bind diff <Up> scroll-line-up`,
-	respectively.
+	respectively. After switching focus with Tab, Up moves the
+	cursor in the focused view instead.
 |Down	|Similar to 'Up' but will move down.
 |,	|Move to parent. In the tree view, this means switch to the parent
 	directory. In the blame view it will load blame for the parent

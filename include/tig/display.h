@@ -34,6 +34,9 @@ void report_clear(void);
 /* The display array of active views and the index of the current view. */
 extern struct view *display[2];
 extern unsigned int current_view;
+/* True when the user moved focus with view-next (Tab). Next/previous then
+ * act on the focused view instead of the parent view. */
+extern bool current_view_focused_by_user;
 
 #define foreach_displayed_view(view, i) \
 	for (i = 0; i < ARRAY_SIZE(display) && (view = display[i]); i++)

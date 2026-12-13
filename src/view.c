@@ -751,6 +751,7 @@ split_view(struct view *prev, struct view *view)
 
 	display[1] = view;
 	current_view = opt_focus_child ? 1 : 0;
+	current_view_focused_by_user = false;
 	view->parent = prev;
 	resize_display();
 
@@ -786,6 +787,7 @@ maximize_view(struct view *view, bool redraw)
 
 	memset(display, 0, sizeof(display));
 	current_view = 0;
+	current_view_focused_by_user = false;
 	display[current_view] = view;
 	resize_display();
 	if (redraw) {
