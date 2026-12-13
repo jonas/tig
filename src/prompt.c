@@ -208,8 +208,11 @@ static volatile bool prompt_interrupted = false;
 static void
 readline_display(void)
 {
+	/* Readline reports a byte offset; curses positions the cursor in columns. */
+	int column = utf8_width(rl_display_prompt) + utf8_width_of(rl_line_buffer, rl_point, -1);
+
 	update_status("%s%s", rl_display_prompt, rl_line_buffer);
-	wmove(status_win, 0, strlen(rl_display_prompt) + rl_point);
+	wmove(status_win, 0, column);
 	wrefresh(status_win);
 }
 
