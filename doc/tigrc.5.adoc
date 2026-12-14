@@ -722,7 +722,7 @@ the command that should be executed.
 [frame="none",grid="none",cols="25<m,75<"]
 |=============================================================================
 |!			|Run the command in the foreground with output shown.
-|@			|Run the command in the background with no output.
+|@			|Run the command with no output, waiting for it to finish.
 |+			|Run the command synchronously, and echo the first line
 			 of output to the status bar.
 |?			|Prompt the user before executing the command.
@@ -736,8 +736,20 @@ console output shown (as if '!' was specified). When multiple command options
 are specified their behavior is combined, e.g. "?<git commit" will prompt the
 user whether to execute the command and will exit Tig after completion.
 
-Note that if you want to use pipes or redirection in your commands then you
-must run them in a subshell, i.e. embed your commands in `sh -c '<commands>'`.
+Tig waits for an `@` command even though it hides the command's output. To let
+Tig continue while the command runs, start it asynchronously from a shell.
+For example, a graphical difftool does not need access to Tig's terminal:
+
+----
+bind main w @sh -c 'git difftool --gui --dir-diff "$1" </dev/null >/dev/null 2>&1 &' sh %(commit)^!
+----
+
+Tig waits for the shell to exit, not for the tool it starts in the background.
+Since Tig only sees the shell's exit status, it cannot report a later failure
+from the background command.
+
+If you want to use shell syntax such as pipes or redirection in your commands,
+embed the command in `sh -c '<commands>'`.
 
 Browsing state variables
 ^^^^^^^^^^^^^^^^^^^^^^^^
