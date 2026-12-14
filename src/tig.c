@@ -223,7 +223,7 @@ view_driver(struct view *view, enum request request)
 
 	case REQ_NEXT:
 	case REQ_PREVIOUS:
-		if (view->parent) {
+		if (view->parent && !current_view_focused_by_user) {
 			struct view *parent = view->parent;
 			int line;
 
@@ -255,6 +255,7 @@ view_driver(struct view *view, enum request request)
 		}
 
 		current_view = next_view;
+		current_view_focused_by_user = true;
 		/* Blur out the title and cursor of the previous view. */
 		update_view_title(view);
 		draw_view_line(view, view->pos.lineno - view->pos.offset);
