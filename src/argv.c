@@ -500,10 +500,19 @@ argv_format(struct argv_env *argv_env, const char ***dst_argv, const char *src_a
 
 		} else if (!strcmp(arg, "%(revargs)") ||
 			   ((flags & argv_flag_first) && !strcmp(arg, "%(commit)"))) {
-			if ((flags & argv_flag_rev_filter) &&
-			    !(opt_rev_args ? argv_append_array(dst_argv, opt_rev_args)
-					   : argv_append(dst_argv, "")))
-				break;
+			if (flags & argv_flag_rev_filter) {
+				int i;
+
+				if (!opt_rev_args && !argv_append(dst_argv, ""))
+					return false;
+				for (i = 0; opt_rev_args && opt_rev_args[i]; i++) {
+					if (!(flags & argv_flag_file_filter) &&
+					    !strcmp(opt_rev_args[i], "--follow"))
+						continue;
+					if (!argv_append(dst_argv, opt_rev_args[i]))
+						return false;
+				}
+			}
 
 		} else if (!format_append_arg(&format, dst_argv, arg)) {
 			break;
