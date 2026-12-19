@@ -276,6 +276,24 @@ main_check_argv(struct view *view, const char *argv[])
 	return with_reflog;
 }
 
+/* Revision flags set in main-options which can't be used with the graph,
+ * such as --follow, disable it like they do on the command line. */
+static bool
+main_options_with_graph(void)
+{
+	int i;
+
+	for (i = 0; opt_main_options && opt_main_options[i]; i++) {
+		struct rev_flags rev_flags = {0};
+
+		if (argv_parse_rev_flag(opt_main_options[i], &rev_flags) &&
+		    !rev_flags.with_graph)
+			return false;
+	}
+
+	return true;
+}
+
 static enum graph_display
 main_with_graph(struct view *view, struct view_column *column, enum open_flags flags)
 {
@@ -309,6 +327,9 @@ main_open(struct view *view, enum open_flags flags)
 
 	if (opt_rev_args && main_check_argv(view, opt_rev_args))
 		main_argv = pretty_raw_argv;
+
+	if (state->with_graph && !main_options_with_graph())
+		state->with_graph = false;
 
 	if (state->with_graph) {
 		state->graph = init_graph(commit_title_column->opt.commit_title.graph);
