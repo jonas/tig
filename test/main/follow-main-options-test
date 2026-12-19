@@ -1,0 +1,41 @@
+#!/bin/sh
+#
+# Test that --follow in main-options disables the graph like it does
+# when passed on the command line.
+
+. libtest.sh
+. libgit.sh
+
+export LINES=16
+
+tigrc <<EOF
+set line-graphics = utf-8
+set main-view	= date:default,use-author=yes author:abbreviated commit-title:yes,graph,refs=no,overflow=no
+set main-options = --follow
+EOF
+
+in_work_dir create_repo_from_tgz "$base_dir/files/scala-js-benchmarks.tgz"
+
+steps '
+	:save-display follow.screen
+'
+
+test_tig project/Build.scala
+
+assert_equals 'follow.screen' <<EOF
+2014-03-01 17:26 -0500 JFonseca  WIP: Upgrade to 0.4-SNAPSHOT and DCE
+2013-11-26 20:13 -0500 JFonseca  Rename projects to be grouped together in Eclip
+2013-11-11 01:11 -0500 JFonseca  Add initial version of sudoku benchmark
+2013-10-29 18:46 +0100 SDoeraene Update for new groupId and package structure of
+2013-10-18 18:00 -0400 JFonseca  Add DeltaBlue benchmark
+2013-10-17 20:34 -0400 JFonseca  Add Richards benchmark
+2013-10-17 20:25 -0400 JFonseca  Simplify creation of new benchmark projects
+2013-10-14 13:15 -0400 JFonseca  Initial import of Tracer benchmark
+
+
+
+
+
+
+[main] ee912870202200a0b9cf4fd86ba57243212d341e - commit 1 of 8             100%
+EOF
