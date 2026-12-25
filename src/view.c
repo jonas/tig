@@ -1618,11 +1618,14 @@ view_column_info_update(struct view *view, struct line *line)
 struct line *
 find_line_by_type(struct view *view, struct line *line, enum line_type type, int direction, enum line_type fence)
 {
-	for (; view_has_line(view, line); line += direction)
+	for (; view_has_line(view, line); line += direction) {
+		if (line->wrapped)
+			continue;
 		if (line->type == type)
 			return line;
-		else if (line->type == fence)
+		if (line->type == fence)
 			break;
+	}
 
 	return NULL;
 }
@@ -1707,7 +1710,8 @@ add_line_at(struct view *view, unsigned long pos, const void *data, enum line_ty
 
 		memmove(line + 1, line, (view->lines - 1 - pos) * sizeof(*view->line));
 		while (pos < view->lines) {
-			view->line[pos].lineno++;
+			if (!custom)
+				view->line[pos].lineno++;
 			view->line[pos++].dirty = 1;
 		}
 	} else {
@@ -1769,8 +1773,8 @@ add_line_text_at_(struct view *view, unsigned long pos, const char *text, size_t
 	return line;
 }
 
-struct line *
-add_line_text_at(struct view *view, unsigned long pos, const char *text, enum line_type type, size_t cells)
+size_t
+get_line_text_length(const char *text, enum line_type type)
 {
 	size_t textlen = strlen(text);
 
@@ -1779,7 +1783,13 @@ add_line_text_at(struct view *view, unsigned long pos, const char *text, enum li
 	if ((type == LINE_DIFF_ADD_FILE || type == LINE_DIFF_DEL_FILE) && text[textlen - 1] == '\t')
 		textlen--;
 
-	return add_line_text_at_(view, pos, text, textlen, type, cells, false);
+	return textlen;
+}
+
+struct line *
+add_line_text_at(struct view *view, unsigned long pos, const char *text, enum line_type type, size_t cells)
+{
+	return add_line_text_at_(view, pos, text, get_line_text_length(text, type), type, cells, false);
 }
 
 struct line *

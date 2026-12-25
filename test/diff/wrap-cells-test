@@ -1,0 +1,94 @@
+#!/bin/sh
+
+. libtest.sh
+. libgit.sh
+
+export COLUMNS=40
+export LINES=22
+
+file bin/diff-highlight <<EOF
+#!/bin/sh
+exec sed 's/seven\(.*\)ten/$(printf '\033')[7mseven\1ten$(printf '\033')[27m/'
+EOF
+
+chmod +x bin/diff-highlight
+export PATH="$HOME/bin:$PATH"
+
+test_setup_work_dir()
+{
+	git_init .
+	git_add a "one two 3 four five six 7 eight nine ten eleven twelve
+"
+	git_commit -m "Initial commit"
+	git_add a "one two three four five six seven eight nine ten eleven twelve
+0123456789012345678901234567890123456789012345678901234567890123456789012345678
+"
+	git_commit -m "Use words"
+}
+
+test_case word-diff \
+	--args='show --format=%s' \
+	--tigrc='set wrap-lines = true
+		 set word-diff = true' \
+	<<EOF
+Use words
+---
+ a | 3 ++-
+ 1 file changed, 2 insertions(+), 1 dele
++tion(-)
+
+diff --git a/a b/a
+index 58e80c8..455f04d 100644
+--- a/a
++++ b/a
+@@ -1 +1,2 @@
+one two [-3-]{+three+} four five six [-7
++-]{+seven+} eight nine ten eleven twelv
++e
+{+01234567890123456789012345678901234567
++890123456789012345678901234567890123456
++78+}
+
+
+
+[diff] HEAD - line 1 of 12          100%
+EOF
+
+test_case diff-highlight \
+	--args='show --format=%s' \
+	--tigrc='set wrap-lines = true
+		 set diff-highlight = true' \
+	--script=':save-view diff-highlight.view
+		  :save-display diff-highlight.screen' \
+	<<EOF
+Use words
+---
+ a | 3 ++-
+ 1 file changed, 2 insertions(+), 1 dele
++tion(-)
+
+diff --git a/a b/a
+index 58e80c8..455f04d 100644
+--- a/a
++++ b/a
+@@ -1 +1,2 @@
+-one two 3 four five six 7 eight nine te
++n eleven twelve
++one two three four five six seven eight
++ nine ten eleven twelve
++012345678901234567890123456789012345678
++901234567890123456789012345678901234567
++8
+
+
+[diff] HEAD - line 1 of 13          100%
+EOF
+
+run_test_cases
+
+# The highlighted part continues in the second row.
+grep -E 'seven|nine ten' < diff-highlight.view > diff-highlight.cells
+assert_equals 'diff-highlight.cells' <<EOF
+line[ 13] cells=2 text=[+one two three four five six ][seven eight]
+line[ 14] cells=2 text=[ nine ten][ eleven twelve]
+EOF

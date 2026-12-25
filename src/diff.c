@@ -111,20 +111,23 @@ diff_common_add_line(struct view *view, const char *text, enum line_type type, s
 {
 	char *cell_text = context->cell_text ? argv_to_string_alloc(context->cell_text, "") : NULL;
 	const char *line_text = cell_text ? cell_text : text;
-	struct line *line = add_line_text_at(view, view->lines, line_text, type, context->cells);
-	struct box *box;
+	/* Each line of the diffstat stands for a file, so don't wrap them. */
+	bool wrap = opt_wrap_lines && type != LINE_DIFF_STAT;
+	struct line *line = wrap ? pager_wrap_line(view, line_text, type, context->cell, context->cells)
+				 : add_line_text_at(view, view->lines, line_text, type, context->cells);
 
 	free(cell_text);
 	argv_free(context->cell_text);
 	free(context->cell_text);
 
-	if (!line)
-		return NULL;
+	if (line && !wrap) {
+		struct box *box = line->data;
 
-	box = line->data;
-	if (context->cells)
-		memcpy(box->cell, context->cell, sizeof(struct box_cell) * context->cells);
-	box->cells = context->cells;
+		if (context->cells)
+			memcpy(box->cell, context->cell, sizeof(struct box_cell) * context->cells);
+		box->cells = context->cells;
+	}
+
 	return line;
 }
 
@@ -470,19 +473,21 @@ diff_save_line(struct view *view, struct diff_state *state, enum open_flags flag
  * combined diffs, the old file is the first parent: lines added or removed
  * relative to the second parent only (ADD2 and DEL2) are not marked in
  * the first column, ADD2 lines being in the first parent and DEL2 lines
- * not.
+ * not. The rest of a wrapped line does not count as another line.
  */
 static bool
 diff_line_has_old(const struct line *line)
 {
-	return line->type != LINE_DIFF_ADD && line->type != LINE_DIFF_DEL2 &&
+	return !line->wrapped &&
+	       line->type != LINE_DIFF_ADD && line->type != LINE_DIFF_DEL2 &&
 	       line->type != LINE_DIFF_NO_NEWLINE;
 }
 
 static bool
 diff_line_has_new(const struct line *line)
 {
-	return line->type != LINE_DIFF_DEL && line->type != LINE_DIFF_DEL2 &&
+	return !line->wrapped &&
+	       line->type != LINE_DIFF_DEL && line->type != LINE_DIFF_DEL2 &&
 	       line->type != LINE_DIFF_NO_NEWLINE;
 }
 
@@ -511,7 +516,7 @@ diff_restore_line(struct view *view, struct diff_state *state)
 		unsigned int lineno = diff_get_lineno(view, line, false);
 
 		for (line++; view_has_line(view, line) && line->type != LINE_DIFF_CHUNK; line++) {
-			if (lineno == state->lineno) {
+			if (!line->wrapped && lineno == state->lineno) {
 				unsigned long lineno = line - view->line;
 				unsigned long offset = lineno - (state->pos.lineno - state->pos.offset);
 
@@ -650,6 +655,8 @@ diff_get_lineno(struct view *view, struct line *line, bool old)
 	unsigned int lineno;
 	struct chunk_header chunk_header;
 
+	line = get_unwrapped_line(line);
+
 	/* Verify that we are after a diff header and one of its chunks */
 	header = find_prev_line_by_type(view, line, LINE_DIFF_HEADER);
 	chunk = find_prev_line_by_type(view, line, LINE_DIFF_CHUNK);
@@ -687,6 +694,8 @@ diff_trace_origin(struct view *view, enum request request, struct line *line)
 	char ref[SIZEOF_REF];
 	struct blame_header header;
 	struct blame_commit commit;
+
+	line = get_unwrapped_line(line);
 
 	if (!diff || !chunk || chunk == line || diff < commit_line) {
 		report("The line to trace must be inside a diff chunk");
@@ -739,6 +748,25 @@ diff_trace_origin(struct view *view, enum request request, struct line *line)
 	return request;
 }
 
+/* Get the text of a line in one piece, even if it is wrapped in the view. */
+static const char *
+diff_get_line_text(struct view *view, struct line *line)
+{
+	char text[SIZEOF_STR];
+	size_t textlen = 0;
+
+	if (!view_has_line(view, line + 1) || !line[1].wrapped)
+		return box_text(line);
+
+	do {
+		if (!string_format_from(text, &textlen, "%s", box_text(line)))
+			break;
+		line++;
+	} while (view_has_line(view, line) && line->wrapped);
+
+	return get_path(text);
+}
+
 const char *
 diff_get_pathname(struct view *view, struct line *line, bool old)
 {
@@ -755,7 +783,7 @@ diff_get_pathname(struct view *view, struct line *line, bool old)
 		int i;
 
 		for (i = 0; i < ARRAY_SIZE(prefixes); i++) {
-			dst = strstr(box_text(header), prefixes[i]);
+			dst = strstr(diff_get_line_text(view, header), prefixes[i]);
 			if (dst)
 				return dst + strlen(prefixes[i]);
 		}
@@ -765,7 +793,7 @@ diff_get_pathname(struct view *view, struct line *line, bool old)
 	if (file) {
 		const char *name;
 
-		name = box_text(file);
+		name = diff_get_line_text(view, file);
 		if (old ? !prefixcmp(name, "--- ") : !prefixcmp(name, "+++ "))
 			name += STRING_SIZE("+++ ");
 
@@ -782,7 +810,7 @@ diff_get_pathname(struct view *view, struct line *line, bool old)
 	if (file) {
 		const char *name;
 
-		name = box_text(file);
+		name = diff_get_line_text(view, file);
 		name += old ? STRING_SIZE("rename from ") : STRING_SIZE("rename to ");
 		return name;
 	}

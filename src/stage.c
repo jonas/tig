@@ -63,16 +63,41 @@ stage_diff_done(struct line *line, struct line *end)
 	       line->type == LINE_DIFF_HEADER;
 }
 
+static struct line *
+stage_diff_next_line(struct line *line, struct line *end)
+{
+	do {
+		line++;
+	} while (line < end && line->wrapped);
+
+	return line;
+}
+
+/* Write a line of the diff in one piece, even if it is wrapped in the view. */
+static bool
+stage_diff_line_write(struct io *io, const char *prefix, const char *text,
+		      struct line *line, struct line *end)
+{
+	struct line *next = stage_diff_next_line(line, end);
+
+	if (!io_write(io, prefix, strlen(prefix)) ||
+	    !io_write(io, text, strlen(text)))
+		return false;
+
+	for (line++; line < next; line++)
+		if (!io_write(io, box_text(line), strlen(box_text(line))))
+			return false;
+
+	return io_write(io, "\n", 1);
+}
+
 static bool
 stage_diff_write(struct io *io, struct line *line, struct line *end)
 {
 	while (line < end) {
-		const char *text = box_text(line);
-
-		if (!io_write(io, text, strlen(text)) ||
-		    !io_write(io, "\n", 1))
+		if (!stage_diff_line_write(io, "", box_text(line), line, end))
 			return false;
-		line++;
+		line = stage_diff_next_line(line, end);
 		if (stage_diff_done(line, end))
 			break;
 	}
@@ -103,10 +128,10 @@ stage_diff_range_write(struct io *io, bool staged,
 			data = NULL;
 		}
 
-		if (data && !io_printf(io, "%s%s\n", prefix, data))
+		if (data && !stage_diff_line_write(io, prefix, data, line, end))
 			return false;
 
-		line++;
+		line = stage_diff_next_line(line, end);
 		if (stage_diff_done(line, end))
 			break;
 	}
@@ -162,7 +187,7 @@ stage_apply_part(struct io *io, struct line *diff_hdr, struct line *chunk,
 		first = current;
 	/* find the end of the partial chunk */
 	last = first;
-	for (line = first, diff = 0; line < end; line++)
+	for (line = first, diff = 0; line < end; line = stage_diff_next_line(line, end))
 	{
 		if (line->type == LINE_DIFF_DEL) {
 			last = line;
@@ -265,6 +290,8 @@ stage_update(struct view *view, struct line *line, update_t update_type)
 {
 	struct line *chunk = NULL;
 
+	line = get_unwrapped_line(line);
+
 	if (!is_initial_commit() && stage_line_type != LINE_STAT_UNTRACKED)
 		chunk = find_prev_line_by_type(view, line, LINE_DIFF_CHUNK);
 
@@ -345,9 +372,15 @@ stage_insert_chunk(struct view *view, struct chunk_header *header,
 	while (from_lineno < to_lineno) {
 		struct line *line = &view->line[from_lineno++];
 		const char *text = box_text(line);
+		bool wrapped = line->wrapped;
 
-		if (!add_line_text_at(view, after_lineno++, text, line->type, 1))
+		line = add_line_text_at_(view, after_lineno++, text, strlen(text), line->type, 1, wrapped);
+		if (!line)
 			return NULL;
+		if (wrapped) {
+			line->wrapped = true;
+			line->lineno = line[-1].lineno;
+		}
 	}
 
 	return view->line + after_lineno;
@@ -370,6 +403,9 @@ stage_split_chunk(struct view *view, struct line *chunk_start)
 	for (pos = chunk_start + 1; view_has_line(view, pos); pos++) {
 		const char *chunk_line = box_text(pos);
 
+		if (pos->wrapped)
+			continue;
+
 		if (*chunk_line == '@' || *chunk_line == '\\')
 			break;
 
@@ -383,7 +419,12 @@ stage_split_chunk(struct view *view, struct line *chunk_start)
 
 		if (last_changed_line && last_changed_line < last_unchanged_line) {
 			unsigned long chunk_start_lineno = pos - view->line;
-			unsigned long diff = pos - last_unchanged_line;
+			unsigned long diff = 0;
+			struct line *line;
+
+			for (line = last_unchanged_line; line < pos; line++)
+				if (!line->wrapped)
+					diff++;
 
 			pos = stage_insert_chunk(view, &header, chunk_start, pos, last_unchanged_line);
 
@@ -425,21 +466,6 @@ stage_exists(struct view *view, struct status *status, enum line_type type)
 
 	if (parent == &main_view)
 		return main_status_exists(parent, type);
-
-	return false;
-}
-
-static bool
-stage_chunk_is_wrapped(struct view *view, struct line *line)
-{
-	struct line *pos = find_prev_line_by_type(view, line, LINE_DIFF_HEADER);
-
-	if (!opt_wrap_lines || !pos)
-		return false;
-
-	for (; pos <= line; pos++)
-		if (pos->wrapped)
-			return true;
 
 	return false;
 }
@@ -580,10 +606,6 @@ stage_request(struct view *view, enum request request, struct line *line)
 			report("Please select a change to stage");
 			return REQ_NONE;
 		}
-		if (stage_chunk_is_wrapped(view, line)) {
-			report("Staging is not supported for wrapped lines");
-			return REQ_NONE;
-		}
 		if (!stage_update(view, line, UPDATE_SINGLE_LINE))
 			return REQ_NONE;
 		break;
@@ -597,10 +619,6 @@ stage_request(struct view *view, enum request request, struct line *line)
 		}
 		if (line->type != LINE_DIFF_DEL && line->type != LINE_DIFF_ADD) {
 			report("Please select a change to stage");
-			return REQ_NONE;
-		}
-		if (stage_chunk_is_wrapped(view, line)) {
-			report("Staging is not supported for wrapped lines");
 			return REQ_NONE;
 		}
 		if (!stage_update(view, line, UPDATE_PART))
