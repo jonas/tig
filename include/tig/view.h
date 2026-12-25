@@ -313,6 +313,19 @@ enum status_code parse_view_column_config(const char *view_name, enum view_colum
 enum status_code format_view_config(struct view_column *column, char buf[], size_t bufsize);
 bool view_has_wrapped_lines(struct view *view);
 
+/*
+ * With wrap-lines, a long line is stored as several entries of view->line, of
+ * which all but the first one are marked as wrapped. Get the first one.
+ */
+static inline struct line *
+get_unwrapped_line(struct line *line)
+{
+	while (line->wrapped)
+		line--;
+
+	return line;
+}
+
 struct line *
 find_line_by_type(struct view *view, struct line *line, enum line_type type, int direction, enum line_type fence);
 
@@ -403,6 +416,7 @@ struct line *add_line_alloc_(struct view *view, void **ptr, enum line_type type,
 struct line *add_line_nodata(struct view *view, enum line_type type);
 struct line *add_line_text(struct view *view, const char *text, enum line_type type);
 struct line *add_line_text_at(struct view *view, unsigned long pos, const char *text, enum line_type type, size_t cells);
+size_t get_line_text_length(const char *text, enum line_type type);
 struct line *add_line_text_at_(struct view *view, unsigned long pos, const char *text, size_t textlen, enum line_type type, size_t cells, bool custom);
 struct line * PRINTF_LIKE(3, 4) add_line_format(struct view *view, enum line_type type, const char *fmt, ...);
 bool append_line_format(struct view *view, struct line *line, const char *fmt, ...);

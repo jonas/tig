@@ -1,0 +1,160 @@
+#!/bin/sh
+
+. libtest.sh
+. libgit.sh
+
+export COLUMNS=40
+export GIT_EDITOR=\$EDITOR
+
+tigrc <<EOF
+set wrap-lines = true
+EOF
+
+# The second half of each line is on a row of its own, which starts with
+# characters that have a meaning in a diff.
+line()
+{
+	printf '%-38s%s %s\n' "$1" "$2" "$1, second row"
+}
+
+lines()
+{
+	line first '-'
+	line "$1" '+'
+	line third '@@'
+	line fourth '\'
+	line fifth ' '
+	line "$2" '-'
+	line seventh '+'
+}
+
+directory="a directory/with a name that is long"
+
+test_setup_work_dir()
+{
+	git_init .
+	mkdir -p "$directory"
+	for file in chunk line part revert split; do
+		lines second sixth > "$directory/$file"
+	done
+	git add .
+	git_commit -m "Initial commit"
+	for file in chunk line part revert split; do
+		lines SECOND SIXTH > "$directory/$file"
+	done
+}
+
+# Always start from the second row of a line.
+steps '
+	:view-status
+	:/chunk
+	:enter
+	:/third, second row
+	:status-update
+
+	:view-status
+	:/line
+	:enter
+	:/second, second row
+	:stage-update-line
+
+	:view-status
+	:?part
+	:enter
+	:/SIXTH, second row
+	:exec !vim +%(lineno) "%(file)"
+	:stage-update-part
+
+	:view-status
+	:?revert
+	:enter
+	:/fourth, second row
+	:status-revert
+	y
+
+	:view-status
+	:?split
+	:enter
+	:maximize
+	:/fourth, second row
+	:stage-split-chunk
+	:save-display split.screen
+	:/SIXTH, second row
+	:status-update
+'
+
+test_tig status
+
+assert_equals 'split.screen' <<EOF
+ .../split                     | 4 ++--
+ 1 file changed, 2 insertions(+), 2 dele
++tions(-)
+
+diff --git a/a directory/with a name tha
++t is long/split b/a directory/with a na
++me that is long/split
+index 46197e8..257a650 100644
+--- a/a directory/with a name that is lo
++ng/split
++++ b/a directory/with a name that is lo
++ng/split
+@@ -1,5 +1,5 @@
+ first                                 -
++ first, second row
+-second                                +
++ second, second row
++SECOND                                +
++ SECOND, second row
+ third                                 @
++@ third, second row
+ fourth                                \\
++ fourth, second row
+ fifth
++ fifth, second row
+@@ -3,5 +3,5 @@
+ third                                 @
++@ third, second row
+[stage] Unstaged changes to 'a direc 73%
+EOF
+
+assert_equals 'editor.log' <<EOF
++6 $directory/part
+SIXTH                                 - SIXTH, second row
+EOF
+
+# Print the changes without the names and the text of the second rows.
+changes()
+{
+	in_work_dir git diff -U0 "$@" | sed -n -e 's/^+++ .*\///p' -e 's/^\([-+][a-zA-Z]*\)  .*/\1/p'
+}
+
+changes --cached > staged
+assert_equals 'staged' <<EOF
+chunk
+-second
++SECOND
+-sixth
++SIXTH
+line
+-second
+part
+-sixth
++SIXTH
+split
+-sixth
++SIXTH
+EOF
+
+changes > unstaged
+assert_equals 'unstaged' <<EOF
+line
++SECOND
+-sixth
++SIXTH
+part
+-second
++SECOND
+split
+-second
++SECOND
+EOF

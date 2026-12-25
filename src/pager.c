@@ -74,7 +74,7 @@ pager_wrap_line(struct view *view, const char *data, enum line_type type)
 {
 	size_t first_line = 0;
 	bool has_first_line = false;
-	size_t datalen = strlen(data);
+	size_t datalen = get_line_text_length(data, type);
 	size_t lineno = 0;
 
 	while (datalen > 0 || !has_first_line) {
