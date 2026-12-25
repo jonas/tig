@@ -111,20 +111,23 @@ diff_common_add_line(struct view *view, const char *text, enum line_type type, s
 {
 	char *cell_text = context->cell_text ? argv_to_string_alloc(context->cell_text, "") : NULL;
 	const char *line_text = cell_text ? cell_text : text;
-	struct line *line = add_line_text_at(view, view->lines, line_text, type, context->cells);
-	struct box *box;
+	/* Each line of the diffstat stands for a file, so don't wrap them. */
+	bool wrap = opt_wrap_lines && type != LINE_DIFF_STAT;
+	struct line *line = wrap ? pager_wrap_line(view, line_text, type, context->cell, context->cells)
+				 : add_line_text_at(view, view->lines, line_text, type, context->cells);
 
 	free(cell_text);
 	argv_free(context->cell_text);
 	free(context->cell_text);
 
-	if (!line)
-		return NULL;
+	if (line && !wrap) {
+		struct box *box = line->data;
 
-	box = line->data;
-	if (context->cells)
-		memcpy(box->cell, context->cell, sizeof(struct box_cell) * context->cells);
-	box->cells = context->cells;
+		if (context->cells)
+			memcpy(box->cell, context->cell, sizeof(struct box_cell) * context->cells);
+		box->cells = context->cells;
+	}
+
 	return line;
 }
 

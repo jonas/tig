@@ -69,8 +69,10 @@ add_pager_refs(struct view *view, const char *commit_id)
 	add_line_text(view, buf, LINE_PP_REFS);
 }
 
-static struct line *
-pager_wrap_line(struct view *view, const char *data, enum line_type type)
+/* Add a line as the rows needed to show all of it. Changes the given cells. */
+struct line *
+pager_wrap_line(struct view *view, const char *data, enum line_type type,
+		struct box_cell *cell, size_t cells)
 {
 	size_t first_line = 0;
 	bool has_first_line = false;
@@ -78,13 +80,39 @@ pager_wrap_line(struct view *view, const char *data, enum line_type type)
 	size_t lineno = 0;
 
 	while (datalen > 0 || !has_first_line) {
-		int width;
-		int trimmed;
 		bool wrapped = !!first_line;
-		size_t linelen = utf8_length(&data, datalen, 0, &width, view->width, &trimmed, wrapped, opt_tab_size);
+		/* Wrapped lines start with a delimiter. */
+		int max_width = view->width - wrapped;
+		size_t linelen = 0;
+		size_t line_cells = 0;
+		size_t last_length = 0;
 		struct line *line;
 
-		line = add_line_text_at_(view, view->lines, data, linelen, type, 1, wrapped);
+		/* Measure cell by cell, since tabs are expanded that way. */
+		while (line_cells < cells && max_width > 0) {
+			const char *text = data + linelen;
+			int width, trimmed;
+			size_t length = utf8_length(&text, cell[line_cells].length, 0, &width,
+						    max_width, &trimmed, false, opt_tab_size);
+
+			if (trimmed && !length)
+				break;
+
+			line_cells++;
+			linelen += last_length = length;
+			max_width -= width;
+			if (trimmed)
+				break;
+		}
+
+		/* Not even one character fits, so give up on wrapping. */
+		if (!linelen && datalen > 0) {
+			linelen = datalen;
+			line_cells = cells;
+			last_length = cells ? cell[cells - 1].length : 0;
+		}
+
+		line = add_line_text_at_(view, view->lines, data, linelen, type, MAX(line_cells, 1), wrapped);
 		if (!line)
 			break;
 		if (!has_first_line) {
@@ -97,6 +125,22 @@ pager_wrap_line(struct view *view, const char *data, enum line_type type)
 
 		line->wrapped = wrapped;
 		line->lineno = lineno;
+
+		if (line_cells > 0) {
+			struct box *box = line->data;
+			struct box_cell *last = &cell[line_cells - 1];
+
+			memcpy(box->cell, cell, sizeof(*cell) * line_cells);
+			box->cells = line_cells;
+			box->cell[line_cells - 1].length = last_length;
+
+			/* Continue with the rest of the last cell, if any. */
+			last->length -= last_length;
+			if (last->length > 0)
+				line_cells--;
+			cell += line_cells;
+			cells -= line_cells;
+		}
 
 		datalen -= linelen;
 		data += linelen;
@@ -114,7 +158,9 @@ pager_common_read(struct view *view, const char *data, enum line_type type, stru
 		return true;
 
 	if (opt_wrap_lines) {
-		line = pager_wrap_line(view, data, type);
+		struct box_cell cell = { type, get_line_text_length(data, type) };
+
+		line = pager_wrap_line(view, data, type, &cell, 1);
 	} else {
 		line = add_line_text(view, data, type);
 	}
