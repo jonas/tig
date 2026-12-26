@@ -777,6 +777,7 @@ following variable names, which are substituted before commands are run:
 |%(prompt)		|Prompt for the argument value. Optionally specify a
 			 custom prompt using `"%(prompt Enter branch name: )"`
 |%(text)		|The text column of the currently selected line.
+|%(view)		|The name of the current view, e.g. `main` or `diff`.
 |%(repo:head)		|The name of the checked out branch, e.g. `master`
 |%(repo:head-id)	|The commit ID of the checked out branch.
 |%(repo:remote)		|The remote name associated with the checked out

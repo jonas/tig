@@ -875,6 +875,7 @@ main(int argc, const char *argv[])
 
 	while (view_driver(display[current_view], request)) {
 		view = display[current_view];
+		string_ncopy(view->env->view, view->name, strlen(view->name));
 		request = read_key_combo(view->keymap);
 
 		/* Some low-level request handling. This keeps access to
