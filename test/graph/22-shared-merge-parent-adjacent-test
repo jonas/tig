@@ -1,0 +1,29 @@
+#!/bin/sh
+#
+# Graph test: keep the adjacent line to the shared parent (#1351)
+
+. libtest.sh
+
+test_graph <<EOF
+commit A B M
+    A
+commit B M D
+    B
+commit D P
+    D
+commit M W P
+    M
+commit P W
+    P
+commit W
+    W
+EOF
+
+assert_equals stdout <<EOF
+●─╮ A
+●─│─╮ B
+│ │ ∙ D
+●─┼─╯ M
+│ ∙ P
+◎─╯ W
+EOF
