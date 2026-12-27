@@ -1,0 +1,41 @@
+#!/bin/sh
+#
+# Graph test: the previous merge also has a parent outside the join
+
+. libtest.sh
+
+test_graph <<EOF
+commit A B M
+    A
+commit B C F
+    B
+commit C M D
+    C
+commit D P X
+    D
+commit M W P
+    M
+commit P Q
+    P
+commit Q W
+    Q
+commit W F
+    W
+commit F X
+    F
+commit X
+    X
+EOF
+
+assert_equals stdout <<EOF
+●─╮ A
+●─│─╮ B
+●─│─│─╮ C
+│ │ │ ●─╮ D
+●─┴─│─┤ │ M
+│ ∙─│─╯ │ P
+│ ∙ │ ╭─╯ Q
+∙─╯ │ │ W
+∙───╯ │ F
+◎─────╯ X
+EOF

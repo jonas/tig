@@ -30,6 +30,7 @@ struct graph_symbol {
 	unsigned int continued_left:1;
 	unsigned int continued_up_left:1;
 
+	unsigned int shared_parent:1;
 	unsigned int parent_down:1;
 	unsigned int parent_right:1;
 
@@ -681,6 +682,41 @@ below_commit(int pos, struct graph_v2 *graph)
 	return true;
 }
 
+/* An incoming line can double as the second parent line of a merge.
+ * If the previous commit leads to that same parent farther right, the
+ * two lines must meet, even if the adjacent columns already collapsed. */
+static size_t
+graph_shared_parent_column(struct graph_v2 *graph)
+{
+	struct graph_row *row = &graph->row;
+	struct graph_row *next = &graph->next_row;
+	size_t pos = graph->position + 1;
+	size_t other = graph->prev_position;
+	const char *parent;
+	size_t i;
+
+	if (graph->parents.size != 2 || other <= pos || other >= row->size ||
+	    row->columns[pos].id != graph->id)
+		return 0;
+
+	parent = graph->parents.columns[1].id;
+	if (next->columns[pos].id != parent || row->columns[other].id != parent ||
+	    graph_find_column_by_id(row, parent) != other ||
+	    graph_find_column_by_id(row, graph->parents.columns[0].id) != row->size)
+		return 0;
+
+	/* Only cross branches which pass straight through the merge. */
+	if (graph_column_has_commit(&next->columns[other]) && next->columns[other].id != parent)
+		return 0;
+
+	for (i = pos + 1; i < other; i++) {
+		if (row->columns[i].id != next->columns[i].id)
+			return 0;
+	}
+
+	return other;
+}
+
 static void
 graph_generate_symbols(struct graph_v2 *graph, struct graph_canvas *canvas)
 {
@@ -691,6 +727,7 @@ graph_generate_symbols(struct graph_v2 *graph, struct graph_canvas *canvas)
 	int commits = commits_in_row(parents);
 	int initial = commits < 1;
 	int merge = commits > 1;
+	size_t shared = merge ? graph_shared_parent_column(graph) : 0;
 	int pos;
 
 	for (pos = 0; pos < row->size; pos++) {
@@ -723,6 +760,18 @@ graph_generate_symbols(struct graph_v2 *graph, struct graph_canvas *canvas)
 
 		symbol->new_column        = new_column(row, prev_row, pos);
 		symbol->empty             = (!graph_column_has_commit(&row->columns[pos]));
+
+		if (pos > graph->position && pos < shared) {
+			symbol->parent_right = true;
+			if (symbol->matches_commit)
+				symbol->continued_right = true;
+		} else if (shared && pos == shared) {
+			/* Turn into the surviving column if the two lines collapsed. */
+			if (symbol->continued_down)
+				symbol->shared_parent = true;
+			else
+				symbol->shift_left = true;
+		}
 
 		if (graph_column_has_commit(column)) {
 			id = column->id;
@@ -832,6 +881,9 @@ graph_symbol_cross_merge(const struct graph_symbol *symbol)
 static bool
 graph_symbol_vertical_merge(const struct graph_symbol *symbol)
 {
+	if (symbol->shared_parent)
+		return true;
+
 	if (symbol->empty)
 		return false;
 

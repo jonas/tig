@@ -1,0 +1,38 @@
+#!/bin/sh
+#
+# Graph test: a merge shares its second parent across another branch (#1350)
+
+. libtest.sh
+
+test_graph <<EOF
+commit A B M
+    A
+commit B C F
+    B
+commit C M D
+    C
+commit D P
+    D
+commit M W P
+    M
+commit P Q
+    P
+commit Q W
+    Q
+commit W F
+    W
+commit F
+    F
+EOF
+
+assert_equals stdout <<EOF
+●─╮ A
+●─│─╮ B
+●─│─│─╮ C
+│ │ │ ∙ D
+●─┴─│─┤ M
+│ ∙─│─╯ P
+│ ∙ │ Q
+∙─╯ │ W
+◎───╯ F
+EOF
