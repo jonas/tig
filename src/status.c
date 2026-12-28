@@ -894,6 +894,8 @@ status_select(struct view *view, struct line *line)
 	if (status) {
 		string_copy(view->env->file, status->new.name);
 		view->env->blob[0] = 0;
+	} else {
+		view->env->file[0] = 0;
 	}
 }
 

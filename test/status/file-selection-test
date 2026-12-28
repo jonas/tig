@@ -1,0 +1,21 @@
+#!/bin/sh
+
+. libtest.sh
+. libgit.sh
+
+export LINES=12
+
+steps "
+	:7
+	:exec !assert-var 'file=%(file)' == file=untracked.txt
+	:move-up
+	:exec !assert-var 'file=%(file)' == file=
+	:move-down
+	:exec !assert-var 'file=%(file)' == file=untracked.txt
+"
+
+git_init
+touch "$work_dir/untracked.txt"
+test_tig status
+
+assert_vars 3
