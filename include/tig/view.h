@@ -88,6 +88,7 @@ struct position {
 
 struct sort_state {
 	struct view_column *current;
+	bool selected;		/* Whether the user has selected the sort field. */
 	bool reverse;
 };
 

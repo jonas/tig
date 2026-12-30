@@ -30,6 +30,7 @@ struct reference {
 	const struct ident *committer;	/* Last committer. */
 	struct time commit_time;	/* Date of the last activity. */
 	char title[128];		/* First line of the commit message. */
+	char id[SIZEOF_REV];		/* Commit ID of the above, once loaded. */
 	const struct ref *ref;		/* Name and commit ID information. */
 };
 
@@ -109,8 +110,14 @@ refs_read(struct view *view, struct buffer *buf, bool force_stop)
 	char *title;
 	size_t i;
 
-	if (!buf)
+	if (!buf) {
+		/* Commit data may have been missing when the view was opened. */
+		if (view->sort.selected && !force_stop) {
+			resort_view(view, false);
+			view->force_redraw = true;
+		}
 		return true;
+	}
 
 	if (!*buf->data)
 		return false;
@@ -135,6 +142,7 @@ refs_read(struct view *view, struct buffer *buf, bool force_stop)
 		reference->author_time = template.author_time;
 		reference->committer = template.committer;
 		reference->commit_time = template.commit_time;
+		string_copy_rev(reference->id, buf->data);
 
 		if (title)
 			string_expand(reference->title, sizeof(reference->title), title, strlen(title), 1);
@@ -144,6 +152,46 @@ refs_read(struct view *view, struct buffer *buf, bool force_stop)
 	}
 
 	return true;
+}
+
+/* Lines from before a reload, used to sort before the commit data is loaded. */
+static struct reference *old_references;
+static size_t old_references_size;
+
+static void
+save_references(struct view *view)
+{
+	size_t i;
+
+	old_references = calloc(view->lines, sizeof(*old_references));
+	if (!old_references)
+		return;
+
+	for (i = 0; i < view->lines; i++)
+		old_references[i] = *(struct reference *) view->line[i].data;
+	old_references_size = view->lines;
+}
+
+static void
+restore_reference(struct reference *reference)
+{
+	size_t i;
+
+	for (i = 0; i < old_references_size; i++) {
+		if (old_references[i].ref == reference->ref) {
+			if (!strcmp(old_references[i].id, reference->ref->id))
+				*reference = old_references[i];
+			return;
+		}
+	}
+}
+
+static void
+free_references(void)
+{
+	free(old_references);
+	old_references = NULL;
+	old_references_size = 0;
 }
 
 static bool
@@ -186,6 +234,7 @@ refs_open_visitor(void *data, const struct ref *ref)
 		return false;
 
 	reference->ref = ref;
+	restore_reference(reference);
 	view_column_info_update(view, line);
 
 	return true;
@@ -205,6 +254,7 @@ refs_open(struct view *view, enum open_flags flags)
 	};
 	enum status_code code;
 	const char *name = REFS_ALL_NAME;
+	struct sort_state sort;
 	int i;
 
 	if (is_initial_view(view)) {
@@ -238,16 +288,30 @@ refs_open(struct view *view, enum open_flags flags)
 		refs_all = ref;
 	}
 
-	code = begin_update(view, NULL, refs_log, OPEN_RELOAD);
-	if (code != SUCCESS)
-		return code;
+	if (view->sort.selected && view->lines)
+		save_references(view);
 
-	if (!view->lines)
-		if (!(view->sort.current = get_view_column(view, VIEW_COLUMN_REF)))
-			die("Failed to setup the refs view");
+	code = begin_update(view, NULL, refs_log, OPEN_RELOAD);
+	if (code != SUCCESS) {
+		free_references();
+		return code;
+	}
+
+	/* Number the lines by reference before applying the user's sorting. */
+	sort = view->sort;
+	view->sort.reverse = false;
+	if (!(view->sort.current = get_view_column(view, VIEW_COLUMN_REF)))
+		die("Failed to setup the refs view");
 	refs_open_visitor(view, refs_all);
 	foreach_ref(refs_open_visitor, view);
+	free_references();
 	resort_view(view, true);
+
+	view->sort.reverse = sort.reverse;
+	if (sort.selected)
+		view->sort.current = sort.current;
+	if (sort.selected || sort.reverse)
+		resort_view(view, false);
 
 	watch_register(&view->watch, WATCH_HEAD | WATCH_REFS);
 

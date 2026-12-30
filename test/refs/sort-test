@@ -1,0 +1,115 @@
+#!/bin/sh
+#
+# Test that the sort field and order are kept when the refs view is reloaded.
+
+. libtest.sh
+. libgit.sh
+
+export LINES=8
+
+tigrc <<EOF
+set refs-view = date:default ref
+EOF
+
+steps '
+	:toggle sort-order
+	:refresh
+	:save-display ref-descending.screen
+
+	:toggle sort-field
+	:save-display date-descending.screen
+
+	:refresh
+	:save-display date-descending-refresh.screen
+
+	:exec @git branch -D feature-2
+	:save-display date-descending-delete.screen
+
+	:view-main
+	:view-refs
+	:save-display date-descending-reopen.screen
+
+	:toggle sort-order
+	:refresh
+	:save-display date-ascending.screen
+
+	:set refs-view = ref date:default
+	:refresh
+	:save-display default.screen
+'
+
+in_work_dir create_repo_from_tgz "$base_dir/files/refs-repo.tgz"
+in_work_dir git branch feature-1 HEAD~10
+in_work_dir git branch feature-2 HEAD~20
+
+test_tig refs
+
+assert_equals 'ref-descending.screen' <<EOF
+2009-12-17 12:49 +0000 v1.0
+2009-12-26 01:11 +0000 v1.1
+2010-01-20 14:18 +0000 v1.1.1
+2010-03-04 04:09 +0000 v2.0
+2010-03-12 16:31 +0000 v2.0.1
+2010-01-12 01:56 +0000 mp/good
+[refs] 957f2b368e6fa5c0757f36b1441e32729ee5e9c7 - reference 18 of 18         31%
+EOF
+
+assert_equals 'date-descending.screen' <<EOF
+2010-04-07 05:37 +0000 origin/HEAD
+2010-04-07 05:37 +0000 max-power/master
+2010-04-07 05:37 +0000 origin/master
+2010-04-07 05:37 +0000 master
+2010-03-12 16:31 +0000 v2.0.1
+2010-03-04 04:09 +0000 v2.0
+[refs] 5cb3412a5e06e506840495b91acc885037a48b72 - reference 12 of 18         31%
+EOF
+
+assert_equals 'date-descending-refresh.screen' <<EOF
+2010-04-07 05:37 +0000 origin/HEAD
+2010-04-07 05:37 +0000 max-power/master
+2010-04-07 05:37 +0000 origin/master
+2010-04-07 05:37 +0000 master
+2010-03-12 16:31 +0000 v2.0.1
+2010-03-04 04:09 +0000 v2.0
+[refs] 5cb3412a5e06e506840495b91acc885037a48b72 - reference 12 of 18         31%
+EOF
+
+assert_equals 'date-descending-delete.screen' <<EOF
+2010-04-07 05:37 +0000 origin/HEAD
+2010-04-07 05:37 +0000 max-power/master
+2010-04-07 05:37 +0000 origin/master
+2010-04-07 05:37 +0000 master
+2010-03-12 16:31 +0000 v2.0.1
+2010-03-04 04:09 +0000 v2.0
+[refs] 5cb3412a5e06e506840495b91acc885037a48b72 - reference 11 of 17         33%
+EOF
+
+assert_equals 'date-descending-reopen.screen' <<EOF
+2010-04-07 05:37 +0000 origin/HEAD
+2010-04-07 05:37 +0000 max-power/master
+2010-04-07 05:37 +0000 origin/master
+2010-04-07 05:37 +0000 master
+2010-03-12 16:31 +0000 v2.0.1
+2010-03-04 04:09 +0000 v2.0
+[refs] 5cb3412a5e06e506840495b91acc885037a48b72 - reference 11 of 17         33%
+EOF
+
+assert_equals 'date-ascending.screen' <<EOF
+                       All references
+2009-02-13 23:31 +0000 mp/feature
+2009-02-13 23:31 +0000 max-power/mp/feature
+2009-11-30 12:05 +0000 max-power/mp/gh-123
+2009-12-17 12:49 +0000 r1.0
+2009-12-17 12:49 +0000 v1.0
+[refs] All references                                                        33%
+EOF
+
+assert_equals 'default.screen' <<EOF
+All references
+master               2010-04-07 05:37 +0000
+feature-1            2010-01-12 01:56 +0000
+mp/feature           2009-02-13 23:31 +0000
+r1.1.2               2009-12-26 01:11 +0000
+r1.1.x               2009-12-26 01:11 +0000
+[refs] All references                                                        33%
+EOF
