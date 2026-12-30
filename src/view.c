@@ -1060,6 +1060,7 @@ sort_view(struct view *view, bool change_field)
 				continue;
 			break;
 		}
+		state->selected = true;
 	} else {
 		state->reverse = !state->reverse;
 	}
@@ -1398,6 +1399,7 @@ parse_view_config(struct view_column **column_ref, const char *view_name, const 
 		free(view->columns);
 		view->columns = columns;
 		view->sort.current = view->columns;
+		view->sort.selected = false;
 		*column_ref = columns;
 	} else {
 		free(columns);
